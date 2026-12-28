@@ -1,196 +1,93 @@
-# Contributing to Recursive Self-Improvement (RSI)
+# Contributing
 
-Thank you for considering a contribution. This guide explains how to set up the project, choose a task, make a focused change, test it, and submit a pull request.
+Contributions should make the project more correct, more reproducible, or easier to use, while keeping the [research rules](#research-rules).
 
-The project is an experimental, **harness-only** self-improvement system. Contributions should improve its correctness, reproducibility, evaluation discipline, or usability without changing the research constraints below.
+## Before you start
 
-## 1. Before you start
+1. Install the project with the [Quick start](README.md#quick-start) and check that the tests pass.
+2. Read [Concepts](docs/concepts.md), then [Architecture](docs/architecture.md).
+3. Pick a [starter task](#starter-tasks) or describe your own idea in an [issue](https://github.com/maheka42/Recursive-Self-Improvement/issues). Wait for a reply before doing substantial work, so that nobody duplicates effort.
 
-1. Read the [README](README.md), [RESULTS.md](RESULTS.md), and [architecture overview](docs/architecture.md).
-2. Browse the [open issues](https://github.com/maheka42/Recursive-Self-Improvement/issues).
-3. Comment on the issue you want to work on and wait for maintainer confirmation before doing substantial work. This avoids duplicate effort.
-4. If you want to propose a different change, open an issue first and describe the problem and intended solution.
+## Make a change
 
-For a first contribution, choose one of the three scoped tasks in the [starter task list](#4-current-priority-tasks).
-
-## 2. Development setup
-
-Python 3.10 or newer is required.
+Never commit directly to `main`. Create a branch:
 
 ```bash
-git clone https://github.com/maheka42/Recursive-Self-Improvement.git
-cd Recursive-Self-Improvement
-python -m venv .venv
+git switch main
+git pull origin main
+git switch -c fix/short-description
 ```
 
-Activate the environment:
-
-```bash
-# Windows PowerShell
-.\.venv\Scripts\Activate.ps1
-
-# macOS / Linux
-source .venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python -m pip install -r requirements-dev.txt
-```
-
-Run the tests before editing:
+Make one focused change, with tests, then run:
 
 ```bash
 python -m pytest -q
 ```
 
-If the baseline suite fails on your machine, include the exact failure output in your issue or PR rather than silently changing unrelated code.
-
-## 3. Branch and pull-request workflow
-
-Use a separate branch for each issue. Do not commit directly to `main`.
-
-```bash
-git switch main
-git pull origin main
-git switch -c tests/issue-6-resume-guards
-```
-
-Use a descriptive branch name, for example:
-- `tests/issue-6-resume-guards`
-- `tests/issue-7-physics-sim-controller`
-- `feat/issue-8-offline-report-audit`
-
-Make focused commits with clear messages:
+Commit, push your branch, and open a pull request against `main`:
 
 ```bash
 git add <changed-files>
-git commit -m "test: cover MMLU-Pro resume guards"
-git push -u origin <your-branch>
+git commit -m "fix: describe the change"
+git push -u origin fix/short-description
 ```
 
-Then open a pull request against the repository's `main` branch. Link the issue in the PR description using `Closes #<issue-number>` only when the PR fully resolves that issue. Keep unrelated refactors out of a task-specific PR.
+Tests must never call a real model. [Writing tests](docs/repository_structure.md#writing-tests) explains how to replace it with a fake one.
 
-A maintainer will review correctness, test coverage, research constraints, and CI. Please respond to review comments with follow-up commits rather than force-pushing over shared work.
+## Starter tasks
 
-## 4. Current priority tasks
+Read [Known issues](docs/limitations.md#known-issues) first. Issues 1 and 3 matter most, but their fixes change experiment behaviour, so agree on the approach before you write code.
 
-### Issue #6 — Test experiment resume guards
+### Test the resume guards
 
-[Open issue #6](https://github.com/maheka42/Recursive-Self-Improvement/issues/6)
+Show that an interrupted run resumes only when nothing important changed.
 
-**Goal:** Verify that an interrupted experiment can resume safely only when its original inputs and configuration still match.
+- A matching run resumes and keeps its finished answers without duplicates.
+- Resuming is refused when the model, threshold, starting harness, dataset, or manifest changed.
+- Start with `run_full` in `src/mmlu_pro/controller/full_run.py` and `tests/mmlu_pro/test_full_run.py`.
 
-Suggested areas to inspect:
-- `src/mmlu_pro_experiment.py`
-- experiment state/configuration and manifest handling
-- existing MMLU-Pro controller tests
+### Test the Physics controller from end to end
 
-Expected test coverage:
-- A valid resume accepts matching experiment identity, model/provider settings, acceptance threshold, starting harness digest, dataset/split hashes, and manifest provenance.
-- Resume rejects changed settings or changed dataset/manifest/harness inputs.
-- Completed per-question rows are retained and not silently duplicated or overwritten.
-- Tests use temporary directories and mocked data; they must not contact a model provider.
+Use a fake model to run Physics with SIM and with no-SIM.
 
-**Research context:** Reproducible optimization depends on comparing candidates under controlled, unchanged evaluation conditions. [OPRO: Optimization by PROmpting](https://arxiv.org/abs/2309.03409) is useful background on LLM-driven optimization over prompts. This issue is about validating this repository's experiment-resume guarantees, not implementing OPRO.
+- Each variant uses the Physics search and validation splits.
+- No-SIM never reads or writes memory.
+- Accepted and rejected edits are recorded only after complete validation.
+- Final-test questions never appear in an edit prompt or in memory.
+- API errors never count as wrong answers.
 
-### Issue #7 — Add Physics SIM/no-SIM controller integration tests
+### Build an offline report checker
 
-[Open issue #7](https://github.com/maheka42/Recursive-Self-Improvement/issues/7)
+Add a command that checks saved MMLU-Pro results without calling a model.
 
-**Goal:** Exercise the MMLU-Pro Physics controller end to end with mocked model responses, for both SIM-enabled and no-SIM variants.
+- Report expected and actual question counts, plus missing and duplicate IDs.
+- Count invalid answers, cut-off responses, and API errors separately.
+- Check that the dataset and configuration details are present.
+- Say whether the run is complete enough to report, and exit with an error if not.
 
-Expected test coverage:
-- Both variants use the intended Physics search and validation splits.
-- Search failures may inform proposed edits; validation determines acceptance using the configured net-fix rule.
-- SIM memory is scoped to the correct experiment, dataset, and variant; no-SIM does not read or write SIM memory.
-- Rejected edits and accepted edits are recorded consistently after complete validation.
-- Final-test examples are not exposed to the optimizer or SIM memory and are evaluated only after decisions are complete.
-- Incomplete coverage or API-error rows do not become ordinary incorrect answers or valid acceptance evidence.
+## Research rules
 
-**Research context:** Read [Promptbreeder: Self-Referential Self-Improvement via Prompt Evolution](https://arxiv.org/abs/2309.16797) and [Reflexion: Language Agents with Verbal Reinforcement Learning](https://arxiv.org/abs/2303.11366) for related approaches to iterative prompt evolution and feedback/memory. The contribution should test the current RSI controller's explicit invariants; it should not assume those papers' algorithms are implemented here.
+These are not negotiable. [Methodology](docs/methodology.md) gives the reasons.
 
-### Issue #8 — Build an offline MMLU-Pro report audit command
+- **Frozen model.** No training, fine-tuning, or weight changes.
+- **Separate splits.** Search suggests edits, validation decides, and the final test only reports. Final-test questions never reach a prompt, SIM memory, or a decision.
+- **Honest memory.** SIM records describe completed rounds only, within one experiment, subject, and variant.
+- **Preserved history.** Never overwrite datasets, manifests, or past results.
+- **Honest claims.** Mock tests, replays, demos, and incomplete runs are not performance results. Use the [reporting checklist](RESULTS.md#when-a-result-counts).
+- **No surprise costs.** Get the maintainer's approval before using shared credentials or quota.
+- **No secrets.** Keep credentials out of code, logs, screenshots, and commits.
 
-[Open issue #8](https://github.com/maheka42/Recursive-Self-Improvement/issues/8)
+## Pull request checklist
 
-**Goal:** Provide a command-line audit of saved MMLU-Pro experiment artifacts that can run without provider credentials or network/API calls.
+- [ ] It makes one clearly scoped change.
+- [ ] Tests cover the change, including how it can fail.
+- [ ] `python -m pytest -q` passes without credentials.
+- [ ] The research rules above still hold.
+- [ ] The documentation is updated on the [page that owns the topic](docs/README.md#what-each-page-owns).
+- [ ] The description explains what changed, why, and how you tested it.
 
-The command should report, at minimum:
-- expected versus observed question counts for each split/variant;
-- missing and duplicate question IDs;
-- invalid answer rows, incomplete rows, and API-error rows as separate categories;
-- dataset/split/manifest identity and required provenance fields;
-- whether the report has complete coverage and is eligible for benchmark interpretation.
+## Getting help
 
-The command should exit non-zero when required artifacts are missing or the report fails its audit. It must not silently convert missing/error rows into wrong answers. Include tests with small temporary JSONL/JSON fixtures and document the command's usage.
+Ask in an [issue](https://github.com/maheka42/Recursive-Self-Improvement/issues). For a bug, include the command, your Python version, and the error. Remove any credentials first. Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
-**Research context:** [Self-Refine: Iterative Refinement with Self-Feedback](https://arxiv.org/abs/2303.17651) provides background on iterative feedback and refinement. This issue focuses on auditing experiment evidence offline; it does not implement Self-Refine.
-
-## 5. Research references
-
-These papers provide context for contributors exploring prompt optimization, iterative refinement, and feedback/memory:
-
-1. Yang et al., [Large Language Models as Optimizers (OPRO)](https://arxiv.org/abs/2309.03409), 2023.
-2. Fernando et al., [Promptbreeder: Self-Referential Self-Improvement via Prompt Evolution](https://arxiv.org/abs/2309.16797), 2023.
-3. Madaan et al., [Self-Refine: Iterative Refinement with Self-Feedback](https://arxiv.org/abs/2303.17651), 2023.
-4. Shinn et al., [Reflexion: Language Agents with Verbal Reinforcement Learning](https://arxiv.org/abs/2303.11366), 2023.
-
-These are related background works, not a claim that RSI reproduces their methods or results. Read the relevant paper critically and distinguish its method from the implementation in this repository.
-
-## 6. Non-negotiable project constraints
-
-### Frozen model weights
-
-Do not add fine-tuning, training, gradient updates, or model-weight modification. The research target is the harness: prompts, tools, workflow, and optional structured SIM memory.
-
-### Search, validation, and final-test isolation
-
-- Search failures can be used to propose edits.
-- Validation is the acceptance gate: `fixed - broke >= RSI_ACCEPTANCE_THRESHOLD` (default 6).
-- Final-test data is for post-decision reporting only. It must not enter prompt construction, optimizer context, candidate ranking, SIM memory, or acceptance logic.
-
-### SIM memory
-
-SIM records should describe actual completed experiment outcomes. Keep memory scoped to experiment, dataset, and variant. Do not treat incomplete runs, API errors, or invalid responses as successful or failed prompt experiments.
-
-### Offline-first testing and API quota
-
-- Unit and integration tests must mock provider/model calls.
-- CI must remain offline and must not require secrets.
-- Do not add tests that call Cloudflare or another live provider.
-- Do not use project/shared API credentials or consume shared quota without explicit maintainer approval.
-- Never put credentials in source code, test fixtures, logs, screenshots, or commits.
-
-### Dataset and artifact integrity
-
-- Never overwrite existing dataset snapshots or experiment runs.
-- Preserve stable question IDs, split boundaries, manifests, and SHA-256 checks.
-- Do not edit final-test examples to make a candidate pass.
-- Keep historical outputs and new outputs clearly distinguished.
-
-### Honest reporting
-
-Do not claim benchmark gains from offline mocks, cached replays, partial demos, API-error runs, or incomplete question coverage. Any benchmark comparison must use complete, comparable runs with the same dataset, model settings, and recorded harness/data provenance. See [RESULTS.md](RESULTS.md).
-
-## 7. Pull-request checklist
-
-Before requesting review, confirm:
-
-- [ ] The PR addresses one issue or one clearly scoped change.
-- [ ] Tests cover the behavior being changed, including relevant failure cases.
-- [ ] `python -m pytest -q` passes locally.
-- [ ] No live model/API calls or secrets are required by the tests.
-- [ ] Final-test isolation and SIM-memory boundaries remain intact.
-- [ ] Dataset snapshots and historical experiment artifacts are not overwritten.
-- [ ] Documentation is updated when commands, behavior, or assumptions change.
-- [ ] The PR description includes the issue number, a concise explanation, test commands, and test results.
-
-## 8. Questions and help
-
-If a task is unclear, ask in its GitHub issue before making assumptions about experiment behavior. For bugs, include the command, Python version, sanitized error output, and the smallest reproducible example. Never attach `.env` files or unredacted credentials.
-
-All contributions are reviewed under the project's [MIT License](LICENSE). By submitting a contribution, you agree that it may be distributed under that license.
+Contributions are released under the project's [MIT License](LICENSE).

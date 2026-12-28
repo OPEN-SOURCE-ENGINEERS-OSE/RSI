@@ -10,6 +10,7 @@ __pycache__/
 .ruff_cache/
 coverage.xml
 htmlcov/
+.vscode
 
 # Generated live experiment artifacts; publish only reviewed, sanitized reports.
 logs/mmlu_pro_full_runs/

@@ -4,9 +4,9 @@ This directory contains historical research artifacts and diagnostics. Do not de
 
 ## Existing tracked material
 
-- `clean_experiments/`: historical GSM8K clean-subset reports and cached offline replay records. These are not fresh model evaluations.
-- `mmlu_pro_demo/`: earlier Math/Physics demo predictions and incomplete API/invalid-response records. These are debugging artifacts, not completed benchmark results.
-- Root-level JSONL/JSON files: historical GSM8K evaluation outputs, retries, diagnostics, and mock/offline records. Read the matching report and methodology before interpreting them.
+- `gsm8k/`: historical GSM8K evaluation outputs, retries, diagnostics, round reports and mock/offline records. Read the matching report and methodology before interpreting them.
+- `gsm8k/clean_experiments/`: historical GSM8K clean-subset reports and cached offline replay records. These are not fresh model evaluations.
+- `mmlu_pro_demo_report.json`: an earlier Math/Physics demo report with incomplete API/invalid-response records. It is a debugging artifact, not a completed benchmark result.
 
 ## New generated outputs
 

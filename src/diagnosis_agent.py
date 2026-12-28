@@ -1,4 +1,3 @@
-
 import os
 import json
 import sys
@@ -11,7 +10,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.paths import LOG_DIR, ROOT_DIR
+from src.paths import LOG_DIR, ROOT_DIR, project_path
 
 load_dotenv(ROOT_DIR / ".env")
 
@@ -25,12 +24,12 @@ def get_client_and_model():
 # 2. LOAD SEARCH FAILURES
 # ----------------------------------
 
-def load_failures():
-
+def load_failures(log_dir=None):
+    log_dir_path = project_path(LOG_DIR if log_dir is None else log_dir)
     failures = []
 
     with open(
-        LOG_DIR / "failures.jsonl",
+        log_dir_path / "failures.jsonl",
         "r",
         encoding="utf-8"
     ) as file:
@@ -143,11 +142,13 @@ def diagnose(failure):
 # 5. RUN FAILURE DIAGNOSIS
 # ----------------------------------
 
-def main():
+def main(log_dir=None):
+    log_dir_path = project_path(LOG_DIR if log_dir is None else log_dir)
+    log_dir_path.mkdir(parents=True, exist_ok=True)
 
-    failures = load_failures()
+    failures = load_failures(log_dir=log_dir_path)
 
-    output_path = LOG_DIR / "diagnosis.jsonl"
+    output_path = log_dir_path / "diagnosis.jsonl"
 
     print("\n===== AI FAILURE DIAGNOSIS =====")
 

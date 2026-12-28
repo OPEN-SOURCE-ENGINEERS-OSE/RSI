@@ -1,4 +1,3 @@
-
 """Screen, evaluate, and conditionally promote harness candidates."""
 
 import json
@@ -40,22 +39,30 @@ def write_report(path, data):
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
-def revise_candidate():
+def revise_candidate(
+    active_harness_file=None,
+    candidate_harness_file=None,
+    log_dir=None,
+):
     from src.reviser import generate_candidate
 
-    return generate_candidate()
+    return generate_candidate(
+        active_harness_file=active_harness_file,
+        candidate_harness_file=candidate_harness_file,
+        log_dir=log_dir,
+    )
 
 
-def analyze_round_failures(filename):
+def analyze_round_failures(filename, log_dir=None):
     from src.failure_logger import analyze_failures
 
-    return analyze_failures([filename])
+    return analyze_failures([filename], log_dir=log_dir)
 
 
-def diagnose_failures():
+def diagnose_failures(log_dir=None):
     from src.diagnosis_agent import main as run_diagnosis
 
-    return run_diagnosis()
+    return run_diagnosis(log_dir=log_dir)
 
 
 def evaluate_stage(evaluate_fn, dataset, run_name, candidate_harness, output_file, expected_count):
@@ -99,9 +106,19 @@ def run_experiment(
     screening_question_count=SCREENING_QUESTION_COUNT,
     min_screening_correct=None,
 ):
-    candidate_factory = candidate_factory or revise_candidate
-    failure_analysis_fn = failure_analysis_fn or analyze_round_failures
-    diagnosis_fn = diagnosis_fn or diagnose_failures
+    candidate_factory = candidate_factory or (
+        lambda: revise_candidate(
+            active_harness_file=active_harness_file,
+            candidate_harness_file=candidate_harness_file,
+            log_dir=log_dir,
+        )
+    )
+    failure_analysis_fn = failure_analysis_fn or (
+        lambda filename: analyze_round_failures(filename, log_dir=log_dir)
+    )
+    diagnosis_fn = diagnosis_fn or (
+        lambda: diagnose_failures(log_dir=log_dir)
+    )
     screening_count = len(read_jsonl(screening_file))
     search_count = len(read_jsonl(search_file))
     heldout_count = len(read_jsonl(heldout_file))
@@ -226,15 +243,31 @@ def run_experiment(
 
         round_reports.append(report)
         report["run_id"] = run_id
-        write_report(project_path(log_dir) / f"round{round_number}_{run_id}_results.json", report)
+        round_report_path = project_path(log_dir) / f"round{round_number}_{run_id}_results.json"
+        write_report(round_report_path, report)
 
         if report["status"] == "INTERRUPTED" or report["accepted"]:
             break
 
         if round_number < rounds:
-            failure_analysis_fn(failure_source)
-            diagnosis_fn()
-            candidate_factory()
+            post_round_steps = (
+                ("failure_analysis", lambda: failure_analysis_fn(failure_source)),
+                ("diagnosis", diagnosis_fn),
+                ("revision", candidate_factory),
+            )
+            interrupted = False
+            for stage_name, step_fn in post_round_steps:
+                try:
+                    step_fn()
+                except Exception as error:
+                    report["status"] = "INTERRUPTED"
+                    report["interruption_stage"] = stage_name
+                    report["interruption_reason"] = str(error)
+                    write_report(round_report_path, report)
+                    interrupted = True
+                    break
+            if interrupted:
+                break
 
     write_report(project_path(log_dir) / f"experiment_report_{run_id}.json", {
         "total_rounds_configured": rounds,

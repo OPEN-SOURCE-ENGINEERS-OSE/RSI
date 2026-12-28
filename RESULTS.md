@@ -1,23 +1,51 @@
-# Results and Verification Status
+# Results
 
-## Software verification
+**No improvement has been demonstrated.** No edit has been accepted in any saved run, and no MMLU-Pro experiment has finished.
 
-The repository's GitHub Actions workflow runs the complete offline test suite on Python 3.10, 3.11, and 3.12. These tests use mocked model/provider responses and do not consume Cloudflare API quota. Check the [Actions page](https://github.com/maheka42/Recursive-Self-Improvement/actions/workflows/tests.yml) for the result associated with the exact commit being reviewed.
-
-Offline test success demonstrates software behavior under deterministic mocks. It is not a benchmark score and does not establish that live provider calls will succeed.
-
-## Historical GSM8K records
-
-Historical GSM8K baseline and clean-subset replay artifacts remain under `logs/`. The clean-subset replay uses cached baseline predictions; it is not a fresh model evaluation or a candidate improvement. See [the dataset audit](docs/dataset_audit.md) and [the detailed results report](docs/results.md).
+| Evidence | What it shows | What it does not show |
+| --- | --- | --- |
+| Offline tests | The code behaves as expected with a fake model | How well any real model performs |
+| GSM8K records | One candidate harness scored the same as the baseline | An improvement |
+| GSM8K clean replay | The acceptance gates run correctly on saved answers | Anything about a new harness |
+| MMLU-Pro demo | An early run hit API errors and invalid answers | A usable score |
 
 ## MMLU-Pro Math and Physics
 
-The repository contains separate 100-question search, validation, and final-test splits for Math and Physics. The checked-in v2 manifests record ordered question IDs and verified SHA-256 hashes for all six split files. The original upstream revision for these legacy snapshots is unknown; the manifests explicitly mark them as unpinned.
+There is no result yet. The repository contains the questions and the code, but no complete run.
 
-New dataset downloads resolve and record an immutable Hugging Face commit SHA.
+`logs/mmlu_pro_demo_report.json` comes from an early 10-question demo that did not complete properly. Its percentages mix in API errors and invalid responses, so do not quote them. The file is kept for debugging.
 
-Earlier MMLU-Pro demo outputs are incomplete and contain invalid responses and API errors. They are retained for debugging, not as completed benchmark results. No completed, comparable MMLU-Pro SIM-versus-no-SIM improvement is currently claimed.
+## GSM8K
 
-## Benchmark reporting rule
+These are historical records from an earlier candidate harness, which may differ from today's `harness/harness_candidate.txt`.
 
-A benchmark claim requires complete question-level coverage, identical baseline/candidate datasets and model settings, a recorded starting harness digest, a validated dataset manifest, and a completed experiment report. Partial demos, API errors, offline mocks, cached replays, and dataset counts must not be presented as model-performance results.
+| Split | Baseline | Candidate | Difference |
+| --- | ---: | ---: | ---: |
+| Search, 30 questions | 28 (93.33%) | 28 (93.33%) | 0 |
+| Held-out, 30 questions | 29 (96.67%) | 29 (96.67%) | 0 |
+
+Sources, all in `logs/gsm8k/`:
+
+- Baseline: `search_baseline.jsonl` and `heldout_baseline.jsonl`.
+- Candidate: `search_candidate_final.jsonl`, where question 25 was retried and merged in, and `heldout_candidate_fixed.jsonl`, the output of the retry script.
+- Summary: `final_experiment_report.json`, with zero accepted rounds.
+
+Two files look alarming but are not real scores. `search_candidate.jsonl` and `heldout_candidate.jsonl` show 0 out of 30 because the expected answer was saved as the full worked solution, so even correct answers failed to match.
+
+The clean replay in `logs/gsm8k/clean_experiments/` reuses saved baseline answers on the subset without ambiguous questions: 28 of 28 search and 29 of 29 held-out. No model was called. The [dataset guide](docs/datasets.md#clean-subset) explains which questions were removed.
+
+The single-question Q16 example in `experiments/` has a correct saved baseline answer. The candidate has no live result there.
+
+## When a result counts
+
+Report an improvement only when all of these are true:
+
+- [ ] Every question in every split has a valid answer, with no API errors.
+- [ ] The baseline and candidate used the same questions, model, and settings.
+- [ ] The datasets passed validation against their manifests.
+- [ ] The starting harness hash, model, and threshold are recorded.
+- [ ] The run finished and wrote its `experiment_report.json`.
+- [ ] The final-test comparison was made only after every edit decision.
+- [ ] The [known issues](docs/limitations.md#known-issues) that affect the run were fixed first.
+
+Mock tests, cached replays, partial runs, and question counts are never performance results.

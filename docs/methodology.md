@@ -1,37 +1,73 @@
 # Methodology
 
-This repository contains two related but distinct evaluation tracks: the historical GSM8K harness workflow and the newer MMLU-Pro Math/Physics harness experiment. Their datasets, parsers, logs, and claims must not be mixed.
+These are the rules that make an experiment fair. For the ideas behind them, read [Concepts](concepts.md). For the code that applies them, read [Architecture](architecture.md).
 
-## Frozen-model RSI
+## Rules for both tracks
 
-The model weights remain unchanged. Candidate improvements are limited to harness instructions, tools, workflow, and (for SIM runs) experiment memory. A run records its model, starting harness, dataset snapshot, split identities, and experiment/run identifiers.
+1. **The model stays frozen.** Only the harness may change.
+2. **The tracks stay separate.** GSM8K and MMLU-Pro never share questions, results, or claims.
+3. **Errors are not wrong answers.** An API error, cut-off response, or answer with no readable choice makes an evaluation incomplete. Incomplete evaluations cannot support a decision.
+4. **History is kept.** Do not overwrite dataset snapshots or past results.
 
-Search data may be used to diagnose failures and propose candidate edits. Validation compares baseline and candidate on the same fixed questions. Acceptance uses the configurable net-fix rule:
+## MMLU-Pro: the current track
 
-`fixed - broke >= RSI_ACCEPTANCE_THRESHOLD`
+### Design
 
-where fixed counts wrong-to-right transitions and broke counts right-to-wrong transitions. The default threshold is 6. An incomplete, duplicated, invalid, or API-error validation result is inconclusive and cannot be accepted.
+| Element | Choice |
+| --- | --- |
+| Question | Does structured memory of earlier edits lead to a better harness? |
+| What differs | Whether the edit prompt includes SIM memory |
+| What stays the same | Starting harness, model, questions, threshold, number of rounds |
+| Subjects | Math and Physics, run separately |
+| Rounds | 3 per variant in a full run, 1 in a demo |
+| Measured on | The final-test split, baseline against selected harness |
 
-Final-test data is evaluated only after candidate decisions. It must never enter prompt generation, SIM memory, candidate ranking, or acceptance logic. SIM and no-SIM variants start from the same harness and use the same dataset and model settings within a comparison.
+### What each split may influence
 
-## Historical GSM8K workflow
+| Split | Suggest edits | Accept edits | SIM memory | Final report |
+| --- | :---: | :---: | :---: | :---: |
+| Search | Yes | No | Yes, the failed questions | Yes |
+| Validation | No | Yes | Only fixed and broke counts, and the decision | Yes |
+| Final test | **No** | **No** | **No** | Yes |
 
-The original fixed GSM8K datasets contain 30 search questions, 30 held-out questions, and a seven-question screening subset. The validator checks record shape, counts, duplicates, and search/held-out overlap.
+SIM sees total validation counts, but never validation questions. That is still a small amount of information from validation, so SIM could gradually adapt to that set. The final test is there to reveal this.
 
-The clean datasets are reproducible subsets built from explicit source question IDs in `data/clean_exclusions.json`. Incorrectness alone is not a removal criterion. `src/clean_experiment.py` replays cached baseline predictions through the staged gates as an identity mock; it does not call a model or measure candidate-prompt performance.
+### Acceptance rule
 
-The historical gate requires a complete 7/7 screening result, then at least 29/30 search and 29/30 held-out. Incomplete output or API errors interrupt the round rather than being treated as ordinary wrong answers. These historical thresholds are separate from the MMLU-Pro validation net-fix threshold.
+```text
+accept when  fixed - broke >= RSI_ACCEPTANCE_THRESHOLD   (default 6)
+```
 
-## MMLU-Pro Math and Physics
+Rows are matched by question ID. The intended comparison is between the candidate and the harness it would replace. **The current code compares with the original baseline instead**, which can accept a harmful edit. See [known issue 1](limitations.md#1-a-harmful-edit-can-be-accepted-after-a-good-one).
 
-The MMLU-Pro track uses the upstream `TIGER-Lab/MMLU-Pro` test split and selects 100 questions per split for each category: Math and Physics. The three disjoint splits are search, validation, and final_test. A seven-question screening subset is selected from the beginning of search. Selection uses a fixed seed (42), stable source IDs, and a manifest with per-split SHA-256 hashes.
+If any validation answer is missing, duplicated, or invalid, the round is inconclusive and the run stops so that it can be [resumed](running_experiments.md#resume-an-interrupted-run).
 
-The runner uses multiple-choice parsing for MMLU-Pro and retains numeric parsing for GSM8K. Search failures may inform one proposed instruction. Baseline and candidate validation rows are matched by question ID before computing fixed/broke counts. A missing prediction, invalid response, API error, duplicate ID, or unexpected ID makes validation inconclusive.
+### SIM memory
 
-The SIM variant can retrieve relevant accepted and rejected prior edit records from its experiment-scoped memory. The no-SIM variant receives no such memory. Memory is isolated by experiment, dataset, and variant. Final-test outputs are written after selection and are not fed back into the experiment.
+Each record holds the failed search questions, the edit, the fixed and broke counts, and the decision. Records are written only after a complete validation. They are separated by experiment, subject, and variant, so one experiment cannot learn from another.
 
-Dataset download and validation do not call the model API. The explicit demo and full experiment commands do call the configured provider and can consume quota.
+### Final test
 
-## Reproducibility and reporting
+It runs only after every Math and Physics decision is finished. The baseline and the selected harness answer the same questions, and nothing is fed back.
 
-Retain the dataset JSONL files and their manifest together. Do not overwrite snapshots or experiment artifacts. A run is benchmark evidence only when it completes with full, matching evaluation coverage and the same comparison conditions for baseline and candidate. Offline tests validate software behavior with mocked responses; they are not benchmark measurements.
+## GSM8K: the historical track
+
+This track uses 30 search questions, 30 held-out questions, and a 7-question screening set. A candidate must pass three gates in order:
+
+| Gate | Rule in the code |
+| --- | --- |
+| Screening | All 7 correct |
+| Search | Strictly more correct than the baseline, so at least 29 of 30 against the saved 28 |
+| Held-out | `fixed - broke` at least the acceptance threshold, default 6 |
+
+The saved held-out baseline is already 29 of 30, so a candidate can fix at most one question. With the default threshold, this track cannot accept any edit. See [known issue 4](limitations.md#4-the-gsm8k-loop-cannot-accept-an-edit-with-default-settings).
+
+The track also has a [clean subset](datasets.md#clean-subset) that leaves out three ambiguous questions. An incorrect model answer is never a reason to remove a question.
+
+## Reading a result
+
+- A higher score is not proof. With 100 questions, a few points can come from chance. The code reports counts but runs no significance test.
+- Validation is reused every round, so validation gains tend to look better than they are. Trust the final test more.
+- One SIM run against one no-SIM run is a single comparison. Repeat it before drawing a conclusion.
+
+The checklist for reporting a result is in [RESULTS.md](../RESULTS.md#when-a-result-counts).

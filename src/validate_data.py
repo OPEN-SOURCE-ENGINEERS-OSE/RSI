@@ -8,6 +8,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.paths import DATA_DIR
+from src.runner import extract_answer
 
 def load_dataset(filename):
 
@@ -44,6 +45,10 @@ def load_dataset(filename):
     return questions
 
 
+def count_unreadable_answers(questions):
+    return sum(extract_answer(item["answer"]) is None for item in questions)
+
+
 def validate():
 
     search = load_dataset(DATA_DIR / "search.jsonl")
@@ -65,16 +70,34 @@ def validate():
     }
 
     overlap = search_set.intersection(heldout_set)
+    search_duplicates = len(search) - len(search_set)
+    heldout_duplicates = len(heldout) - len(heldout_set)
+    search_unreadable = count_unreadable_answers(search)
+    heldout_unreadable = count_unreadable_answers(heldout)
 
-    print("Search duplicates:", len(search) - len(search_set))
-    print("Held-out duplicates:", len(heldout) - len(heldout_set))
+    print("Search duplicates:", search_duplicates)
+    print("Held-out duplicates:", heldout_duplicates)
     print("Overlapping questions:", len(overlap))
+    print("Search unreadable answers:", search_unreadable)
+    print("Held-out unreadable answers:", heldout_unreadable)
 
-    if len(search) == 30 and len(heldout) == 30 and not overlap:
+    is_valid = (
+        len(search) == 30
+        and len(heldout) == 30
+        and not overlap
+        and search_duplicates == 0
+        and heldout_duplicates == 0
+        and search_unreadable == 0
+        and heldout_unreadable == 0
+    )
+
+    if is_valid:
         print("\nSTATUS: DATASET VALID")
     else:
         print("\nSTATUS: DATASET NEEDS CORRECTION")
 
+    return is_valid
+
 
 if __name__ == "__main__":
-    validate()
+    sys.exit(0 if validate() else 1)
